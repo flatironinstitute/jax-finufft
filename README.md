@@ -254,9 +254,12 @@ _please note that the function signatures here are different_!
 For example, here's how you can do a 1-dimensional type 1 transform:
 
 ```python
+import jax
 import numpy as np
 
 from jax_finufft import nufft1
+
+jax.config.update("jax_enable_x64", True)
 
 M = 100000
 N = 200000
@@ -298,14 +301,19 @@ f = nufft3(c, x, y, z, s, t, u)  # 3D
 All of these functions support batching using `vmap`, and forward and reverse
 mode differentiation.
 
+The examples here enable float64, which works well with finufft's default tolerance. If you use float32, you'll have to adjust the `eps` parameter.
+
 ### Stacked Transforms and Broadcasting
 
 A "stacked", or "vectorized", finufft transform is one where the same non-uniform points are reused for multiple sets of source strengths. In the JAX interface, this is achieved by broadcasting. In the following example, only one finufft plan is created and one `setpts` call made, with a stack of 32 source strengths:
 
 ```python
+import jax
 import numpy as np
 
 from jax_finufft import nufft1
+
+jax.config.update("jax_enable_x64", True)
 
 M = 100000
 N = 200000
@@ -405,6 +413,8 @@ from jax import shard_map  # jax.experimental.shard_map on JAX < 0.10
 from jax.sharding import Mesh, PartitionSpec as P
 from jax_finufft import nufft2
 
+jax.config.update("jax_enable_x64", True)
+
 mesh = Mesh(np.array(jax.devices()), ("i",))  # plain Mesh -> manual (shard_map) axes
 n_pts = 1000 * jax.device_count()  # must be divisible by the mesh size
 
@@ -486,6 +496,18 @@ For descriptions of the options, see these pages in the FINUFFT docs:
 - CPU: https://finufft.readthedocs.io/en/latest/opts.html
 - GPU: https://finufft.readthedocs.io/en/latest/c_gpu.html#options-for-gpu-code
 
+### FFTW Planner Flags
+
+On CPU, FINUFFT plans its FFTs with `FFTW_ESTIMATE` by default. If your process
+evaluates the same transform shape many times, `FftwFlags.Measure` is often much
+faster. FFT caches the planning results in process memory, so only the first call pays the extra planning cost.
+
+```python
+opts = options.Opts(fftw=options.FftwFlags.Measure)
+f = nufft1(N, c, x, opts=opts)  # slow: FFTW measures plans for this shape
+f = nufft1(N, c, x, opts=opts)  # fast: the measurements are cached per process
+```
+
 ### Inspecting the finufft calls
 When evaluating a single NUFFT, it's fairly obvious that jax-finufft will execute one
 finufft transform under the hood. However, when evaluating a stacked NUFFT, or taking
@@ -497,18 +519,22 @@ For example, taking the [Stacked Transforms](#stacked-transforms-and-broadcastin
 debug output, we see the following:
 
 ```python-repl
->>> f = nufft1(N, c, x, eps=1e-6, iflag=1, opts=Opts(debug=True))
-[FINUFFT_PLAN_T] new plan: FINUFFT version 2.4.1 .................
-[FINUFFT_PLAN_T] 1d1: (ms,mt,mu)=(200000,1,1) (nf1,nf2,nf3)=(400000,1,1)
-               ntrans=32 nthr=16 batchSize=16  spread_thread=2
-[FINUFFT_PLAN_T] kernel fser (ns=7):            0.000765 s
-[FINUFFT_PLAN_T] fwBatch 0.05GB alloc:          0.00703 s
-[FINUFFT_PLAN_T] FFT plan (mode 64, nthr=16):   0.00892 s
-[setpts] sort (didSort=1):              0.00327 s
+>>> f = nufft1(N, c, x, eps=1e-6, iflag=1, opts=options.Opts(debug=True))
+[FINUFFT_PLAN_T] new plan: FINUFFT version 2.6.0 .................
+[setpts] selected best upsampfac=1.25 (nj=100000)
+[setup_spreadinterp]	kerformula=8: PSWF (beta shift)...
+			tol=1e-06 sigma=1.25: chose ns=10 beta=18.8
+[precompute_horner_coeffs] ns=10:	3.7e-05 s
+		nc_fit=13 (trim to nc=10), simd_size=8, padded_ns=16
+[init_grid_kerFT_FFT] 1d1: (ms,mt,mu)=(200000,1,1) (nf1,nf2,nf3)=(256000,1,1)
+               ntrans=32 nthr=16 batchSize=16
+[init_grid_kerFT_FFT] kernel fser (ns=10):		0.00115 s
+[init_grid_kerFT_FFT] FFT plan (mode 64, nthr=16):	0.00443 s
+[setpts] sort (didSort=1):		0.00104 s
 [execute] start ntrans=32 (2 batches, bsize=16)...
-[execute] done. tot spread:             0.0236 s
-               tot FFT:                         0.0164 s
-               tot deconvolve:                  0.00191 s
+[execute] done. tot spread:		0.0147 s
+                tot FFT:		0.0155 s
+                tot deconvolve:		0.0049 s
 ```
 
 Evidently, we are creating a single plan with 32 transforms, and finufft has chosen to
