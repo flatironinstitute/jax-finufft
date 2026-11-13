@@ -91,6 +91,11 @@ if (NOT FFTW_INCLUDE_DIRS)
 endif()
 
 target_include_directories(jax_finufft_cpu SYSTEM PRIVATE ${FFTW_INCLUDE_DIRS} ${XLA_FFI_INCLUDE_DIR})
+# Unexported, so another FFTW loaded into the process can't interpose on the
+# statically linked one.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(jax_finufft_cpu PRIVATE "LINKER:--exclude-libs,ALL")
+endif()
 install(TARGETS jax_finufft_cpu LIBRARY DESTINATION .)
 
 if(FINUFFT_USE_OPENMP)
