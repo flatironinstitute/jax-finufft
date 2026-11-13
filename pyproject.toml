@@ -45,9 +45,6 @@ config-settings = { "cmake.define.FINUFFT_ARCH_FLAGS" = "" }
 test-command = "pytest {project}/tests"
 test-extras = "test"
 
-[tool.cibuildwheel.linux]
-before-all = "yum install -y fftw-devel"
-
 [tool.cibuildwheel.macos]
 before-all = "brew install llvm libomp"
 
