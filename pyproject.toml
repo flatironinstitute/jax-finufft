@@ -39,7 +39,7 @@ build-dir = "build/{wheel_tag}"
 version_file = "src/jax_finufft/jax_finufft_version.py"
 
 [tool.cibuildwheel]
-skip = "pp* *-musllinux_* *-manylinux_i686"
+skip = "*-musllinux_* *-manylinux_i686"
 build-verbosity = 1
 config-settings = { "cmake.define.FINUFFT_ARCH_FLAGS" = "" }
 test-command = "pytest {project}/tests"
@@ -56,9 +56,10 @@ before-all = "brew install llvm libomp"
 CC = "$(brew --prefix llvm)/bin/clang"
 CXX = "$(brew --prefix llvm)/bin/clang++"
 CFLAGS = "-I$(brew --prefix libomp)/include"
-# c++ library path is workaround for clang bug https://github.com/llvm/llvm-project/issues/155531
-LDFLAGS = "-L$(brew --prefix libomp)/lib -L$(brew --prefix llvm)/lib/c++"
-MACOSX_DEPLOYMENT_TARGET = "14.0"
+LDFLAGS = "-L$(brew --prefix libomp)/lib"
+# The wheel bundles Homebrew's libomp, which is built for the runner's macOS, so
+# this can be no lower than the macos-* runner in wheels.yml.
+MACOSX_DEPLOYMENT_TARGET = "15.0"
 
 [tool.ruff]
 line-length = 88
