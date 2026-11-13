@@ -60,16 +60,6 @@ set(FINUFFT_POSITION_INDEPENDENT_CODE ON)
 # Add the FINUFFT project using the vendored version
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/vendor/finufft")
 
-# Workaround for CUDA files using the cpp extension
-if (FINUFFT_USE_CUDA)
-    set_source_files_properties(
-    ${CMAKE_CURRENT_LIST_DIR}/vendor/finufft/src/cuda/utils.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/vendor/finufft/src/cuda/spreadinterp.cpp
-    TARGET_DIRECTORY cufinufft
-    PROPERTIES LANGUAGE CUDA
-    )
-endif()
-
 # Find Python and nanobind
 find_package(Python 3.8 COMPONENTS Interpreter Development.Module REQUIRED)
 find_package(nanobind CONFIG REQUIRED)
@@ -107,22 +97,11 @@ if(FINUFFT_USE_CUDA)
     enable_language(CUDA)
     set(CMAKE_CUDA_SEPARABLE_COMPILATION ON)
 
-    # TODO(dfm): The ${CUFINUFFT_INCLUDE_DIRS} variable doesn't seem to get set
-    # properly when FINUFFT is included as a submodule (maybe because of the use
-    # of ${PROJECT_SOURCE_DIR}). This is just copied from there, linking to the
-    # appropriate vendored directories.
-    set(CUFINUFFT_VENDORED_INCLUDE_DIRS
-        ${CMAKE_CURRENT_LIST_DIR}/vendor/finufft/include
-        ${CMAKE_CURRENT_LIST_DIR}/vendor/finufft/contrib
-        ${CMAKE_CURRENT_LIST_DIR}/vendor/finufft/include/cufinufft/contrib/cuda_samples
-    )
     nanobind_add_module(jax_finufft_gpu
         FREE_THREADED
         ${CMAKE_CURRENT_LIST_DIR}/lib/jax_finufft_gpu.cc
         ${CMAKE_CURRENT_LIST_DIR}/lib/cufinufft_wrapper.cc
         ${CMAKE_CURRENT_LIST_DIR}/lib/kernels.cc.cu)
-    target_include_directories(jax_finufft_gpu PUBLIC ${CUFINUFFT_INCLUDE_DIRS})
-    target_include_directories(jax_finufft_gpu PUBLIC ${CUFINUFFT_VENDORED_INCLUDE_DIRS})
     target_include_directories(jax_finufft_gpu SYSTEM PRIVATE ${XLA_FFI_INCLUDE_DIR})
     target_link_libraries(jax_finufft_gpu PRIVATE cufinufft)
     install(TARGETS jax_finufft_gpu LIBRARY DESTINATION .)
